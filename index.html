@@ -1,0 +1,1589 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aceto Defense & ANOTS Unified System</title>
+    <style>
+        :root {
+            --primary-blue: #0066cc;
+            --dark-blue: #002244;
+            --light-blue: #e6f2ff;
+            --white: #ffffff;
+            --alert-red: #ff5050;
+            --success-green: #00ffcc;
+            --font-main: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            --font-mono: 'Courier New', monospace;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: var(--font-main);
+            background: #000;
+            color: var(--white);
+            overflow: hidden; /* Prevent scrollbars from canvas */
+            height: 100vh;
+            width: 100vw;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* --- Canvas Layer (Background) --- */
+        #canvas-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+        canvas { display: block; }
+
+        /* --- UI Overlay Layer --- */
+        .ui-layer {
+            position: relative;
+            z-index: 10;
+            pointer-events: none; /* Let clicks pass through empty space */
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            padding: 20px;
+            height: 100%;
+        }
+
+        .panel {
+            pointer-events: auto; /* Re-enable clicks on panels */
+            background: rgba(0, 34, 68, 0.9); /* Dark blue semi-transparent */
+            border: 2px solid var(--primary-blue);
+            border-radius: 8px;
+            padding: 15px;
+            backdrop-filter: blur(5px);
+            max-height: 90vh;
+            overflow-y: auto;
+            box-shadow: 0 0 20px rgba(0, 102, 204, 0.3);
+        }
+
+        /* Header Styling - Stripe Aesthetic */
+        .stripe-header {
+            width: 100%;
+            text-align: center;
+            padding: 10px;
+            background: repeating-linear-gradient(
+                90deg,
+                var(--dark-blue), var(--dark-blue) 10px,
+                var(--primary-blue) 10px, var(--primary-blue) 20px,
+                var(--white) 20px, var(--white) 30px
+            );
+            color: var(--dark-blue);
+            font-weight: bold;
+            letter-spacing: 1px;
+            border-bottom: 2px solid var(--white);
+            margin-bottom: 15px;
+            border-radius: 4px;
+        }
+        
+        .stripe-header h1 {
+            background: rgba(255,255,255,0.9);
+            display: inline-block;
+            padding: 5px 15px;
+            border-radius: 4px;
+            font-size: 1.2rem;
+        }
+
+        /* Controls Left Panel */
+        #controls-left {
+            width: 300px;
+        }
+
+        .control-group { margin-bottom: 15px; }
+        label { display: block; font-size: 12px; color: var(--light-blue); margin-bottom: 5px; }
+        input[type="range"] { width: 100%; cursor: pointer; }
+        button {
+            background: var(--primary-blue);
+            color: white;
+            border: none;
+            padding: 8px 12px;
+            margin: 5px 2px;
+            cursor: pointer;
+            border-radius: 4px;
+            font-size: 12px;
+            transition: background 0.2s;
+        }
+        button:hover { background: var(--dark-blue); }
+        button.active-mode { background: var(--success-green); color: var(--dark-blue); font-weight: bold; }
+
+        /* Stats Right Panel */
+        #stats-right {
+            width: 280px;
+        }
+        .stat-line {
+            display: flex;
+            justify-content: space-between;
+            font-size: 13px;
+            margin: 8px 0;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+            padding-bottom: 4px;
+        }
+        .stat-value { font-family: var(--font-mono); color: var(--success-green); }
+        .alert-text { color: var(--alert-red); font-weight: bold; animation: pulse 1s infinite; }
+
+        /* ANOTS Inquiry Panel (Bottom/Center or Toggleable) */
+        #anots-panel {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 600px;
+            max-width: 90%;
+            display: none; /* Hidden by default */
+        }
+        
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+            gap: 5px;
+            margin-top: 10px;
+            max-height: 150px;
+            overflow-y: auto;
+        }
+        .q-btn {
+            font-size: 10px;
+            padding: 5px;
+            background: rgba(255,255,255,0.1);
+            border: 1px solid var(--primary-blue);
+            color: var(--white);
+            cursor: pointer;
+            text-align: center;
+        }
+        .q-btn:hover { background: var(--primary-blue); }
+        
+        .input-group {
+            display: flex;
+            gap: 10px;
+            margin-top: 10px;
+        }
+        input[type="text"] {
+            flex: 1;
+            padding: 8px;
+            border: 1px solid var(--primary-blue);
+            background: rgba(0,0,0,0.5);
+            color: var(--success-green);
+            font-family: var(--font-mono);
+        }
+
+        #result-box {
+            margin-top: 10px;
+            padding: 10px;
+            background: rgba(0, 0, 0, 0.6);
+            border-left: 4px solid var(--alert-red);
+            font-size: 12px;
+            display: none;
+        }
+
+        @keyframes pulse { 0% { opacity: 0.6; } 50% { opacity: 1; } 100% { opacity: 0.6; } }
+
+        /* Responsive adjustments */
+        @media (max-width: 768px) {
+            .ui-layer { flex-direction: column; align-items: center; gap: 10px; }
+            #controls-left, #stats-right { width: 100%; max-width: 400px; }
+            #anots-panel { width: 95%; bottom: 10px; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Background Canvas -->
+    <div id="canvas-container">
+        <canvas id="mainCanvas"></canvas>
+    </div>
+
+    <!-- Main UI Overlay -->
+    <div class="ui-layer">
+        
+        <!-- LEFT: Controls -->
+        <div class="panel" id="controls-left">
+            <div class="stripe-header"><h1>ACETO DEFENSE</h1></div>
+            
+            <div style="margin-bottom: 15px;">
+                <button id="btn-defense-mode" class="active-mode">DEFENSE MODE</button>
+                <button id="btn-anots-mode">ANOTS INQUIRY</button>
+            </div>
+
+            <div class="control-group">
+                <label>Rotation Speed: <span id="speedVal">1.2</span>x</label>
+                <input type="range" id="speedControl" min="0.1" max="5" value="1.2" step="0.1">
+            </div>
+
+            <div class="control-group">
+                <label>Angle Offset: <span id="angleVal">33</span>°</label>
+                <input type="range" id="angleControl" min="0" max="360" value="33">
+            </div>
+
+            <div class="control-group">
+                <label>Plate Radius: <span id="distanceVal">260</span></label>
+                <input type="range" id="distanceControl" min="150" max="400" value="260">
+            </div>
+
+            <div class="control-group">
+                <button id="spawnEnemy">Spawn Enemy</button>
+                <button id="spawnTransender">Spawn Transender</button>
+                <button id="autoDetectBtn">Auto-Detect: ON</button>
+                <button id="resetBtn">Reset System</button>
+            </div>
+
+            <div style="font-size: 10px; color: #aaa; margin-top: 10px;">
+                <strong>Dev API:</strong><br>
+                create.sendtransenderstotheorbit.start()<br>
+                create.suppressAllDetected()
+            </div>
+        </div>
+
+        <!-- RIGHT: Stats -->
+        <div class="panel" id="stats-right">
+            <div class="stripe-header"><h1>SYSTEM STATUS</h1></div>
+            
+            <div class="stat-line">Active Acetos: <span class="stat-value">252</span></div>
+            <div class="stat-line">Enemies Detected: <span class="stat-value" id="enemyCount">0</span></div>
+            <div class="stat-line">Transenders Captured: <span class="stat-value" id="capturedCount">0</span></div>
+            <div class="stat-line">Disposed to Orbit: <span class="stat-value" id="disposedCount">0</span></div>
+            <div class="stat-line">Planetbin Dist: <span class="stat-value">3333 km</span></div>
+            <div class="stat-line">Bearing: <span class="stat-value">28° NE</span></div>
+            
+            <div class="stat-line alert-text" id="alertMsg">SYSTEM ARMED</div>
+
+            <hr style="border-color: rgba(255,255,255,0.1); margin: 10px 0;">
+            
+            <div style="font-size: 11px; color: var(--light-blue);">
+                <strong>ACETO DATA</strong><br>
+                Mass: 1.27×10²² kg<br>
+                Comp: 98% N₂ ice<br>
+                Temp: -360°F<br>
+                Formation: 3×84 units
+            </div>
+        </div>
+
+    </div>
+
+    <!-- BOTTOM: ANOTS Inquiry Panel -->
+    <div class="panel" id="anots-panel">
+        <div class="stripe-header"><h1>ANOTS: SILENT INQUIRY</h1></div>
+        <p style="font-size: 12px; color: #ccc; margin-bottom: 10px;">Enter Code or Select Question to Intercept Intentions.</p>
+        
+        <div class="input-group">
+            <input type="text" id="codeInput" placeholder="Code (e.g., 33nam, 33dan)">
+            <button onclick="executeInquiry()">EXECUTE</button>
+        </div>
+
+        <div class="grid" id="questionGrid">
+            <!-- Populated by JS -->
+        </div>
+
+        <div id="result-box">
+            <strong id="resQuestion">Intercepted Intention</strong><br>
+            <span style="color:var(--alert-red)" id="resThreat"></span><br>
+            <span id="resIntention" style="display:block; margin-top:5px;"></span>
+            <div style="background:rgba(0,102,204,0.2); padding:5px; margin-top:5px; border-radius:3px;">
+                <small>ACTION: <span id="resAction"></span></small>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // SHARED STATE & CONFIGURATION
+        // ==========================================
+        const state = {
+            mode: 'defense', // 'defense' or 'anots'
+            rotationSpeed: 1.2,
+            rotationAngle: 33,
+            cookingPlateDistance: 260,
+            autoDetectEnabled: true,
+            enemies: [],
+            capturedEnemies: [],
+            disposedCount: 0,
+            currentTime: 0,
+            transenderCount: 0
+        };
+
+        // ==========================================
+        // PART 1: CANVAS VISUALS (From HTML 1 & 2)
+        // ==========================================
+        const canvas = document.getElementById('mainCanvas');
+        const ctx = canvas.getContext('2d');
+        let centerX, centerY;
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            centerX = canvas.width / 2;
+            centerY = canvas.height / 2;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // Aceto Configurations
+        const acetoSets = [
+            { count: 84, radius: 400, color: '#4a6fff', altitude: 50 },
+            { count: 84, radius: 450, color: '#6a8fff', altitude: 100 },
+            { count: 84, radius: 500, color: '#8aaaff', altitude: 150 }
+        ];
+
+        const hourAcetos = Array.from({ length: 12 }, (_, i) => ({
+            angle: (i * 30) * Math.PI / 180,
+            hour: i === 0 ? 12 : i,
+            distance: 200
+        }));
+
+        class Enemy {
+            constructor(x, y, type = 'enemy') {
+                this.x = x;
+                this.y = y;
+                this.vx = (Math.random() - 0.5) * 2;
+                this.vy = (Math.random() - 0.5) * 2;
+                this.radius = 8;
+                this.captured = false;
+                this.liftHeight = 0;
+                this.disposing = false;
+                this.disposalProgress = 0;
+                this.type = type; // 'enemy' or 'transender'
+            }
+
+            update() {
+                if (!this.captured && !this.disposing) {
+                    this.x += this.vx;
+                    this.y += this.vy;
+                    const dx = centerX - this.x;
+                    const dy = centerY - this.y;
+                    const dist = Math.sqrt(dx * dx + dy * dy);
+                    if (dist > 50) {
+                        this.vx += dx / dist * 0.05;
+                        this.vy += dy / dist * 0.05;
+                    }
+                }
+
+                if (this.captured && !this.disposing) {
+                    if (this.liftHeight < 40) this.liftHeight += 2;
+                    else this.disposing = true;
+                }
+
+                if (this.disposing) {
+                    this.disposalProgress += 0.02;
+                    const disposeAngle = this.disposalProgress < 0.5 ? 28 : 333;
+                    const angleRad = (disposeAngle - 90) * Math.PI / 180;
+                    this.x += Math.cos(angleRad) * 5;
+                    this.y += Math.sin(angleRad) * 5;
+                }
+            }
+
+            draw() {
+                ctx.save();
+                if (this.captured) {
+                    ctx.strokeStyle = '#ff0';
+                    ctx.lineWidth = 2;
+                    for (let i = 0; i < 3; i++) {
+                        const angle = (i * 120) * Math.PI / 180;
+                        const tx = this.x + Math.cos(angle) * 30;
+                        const ty = this.y + Math.sin(angle) * 30 - this.liftHeight;
+                        ctx.beginPath();
+                        ctx.arc(tx, ty, 5, 0, Math.PI * 2);
+                        ctx.stroke();
+                    }
+                }
+
+                const alpha = this.disposing ? 1 - this.disposalProgress : 1;
+                ctx.globalAlpha = alpha;
+                
+                // Color based on type
+                ctx.fillStyle = this.type === 'transender' ? '#ff8c42' : '#ff0000';
+                if(this.captured) ctx.fillStyle = '#f00';
+
+                ctx.beginPath();
+                ctx.arc(this.x, this.y - this.liftHeight, this.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#fff';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                if (this.disposing) {
+                    ctx.fillStyle = '#ff0';
+                    ctx.font = '10px monospace';
+                    ctx.fillText('DISPOSING', this.x - 30, this.y - this.liftHeight - 15);
+                }
+                ctx.restore();
+            }
+        }
+
+        function drawClock() {
+            ctx.strokeStyle = '#0f0';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, 180, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.fillStyle = '#0f0';
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, 10, 0, Math.PI * 2);
+            ctx.fill();
+
+            hourAcetos.forEach(marker => {
+                const x = centerX + Math.cos(marker.angle - Math.PI / 2) * marker.distance;
+                const y = centerY + Math.sin(marker.angle - Math.PI / 2) * marker.distance;
+
+                const gradient = ctx.createRadialGradient(x, y, 0, x, y, 20);
+                gradient.addColorStop(0, '#6a8fff');
+                gradient.addColorStop(0.7, '#4a6fff');
+                gradient.addColorStop(1, '#2a4f9f');
+
+                ctx.fillStyle = gradient;
+                ctx.beginPath();
+                ctx.arc(x, y, 20, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#8aaaff';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                ctx.fillStyle = '#fff';
+                ctx.font = 'bold 14px monospace';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(marker.hour, x, y);
+            });
+
+            const seconds = (state.currentTime % 60);
+            const minutes = (state.currentTime / 60) % 60;
+            const hours = (state.currentTime / 3600) % 12;
+
+            drawHand(hours * 30, 80, 6, '#0f0');
+            drawHand(minutes * 6, 120, 4, '#0f0');
+            drawHand(seconds * 6 * state.rotationSpeed, 140, 2, '#ff0');
+        }
+
+        function drawHand(angle, length, width, color) {
+            ctx.save();
+            ctx.translate(centerX, centerY);
+            ctx.rotate((angle - 90) * Math.PI / 180);
+            ctx.strokeStyle = color;
+            ctx.lineWidth = width;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(length, 0);
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        function drawAcetoArrays() {
+            acetoSets.forEach((set, setIndex) => {
+                for (let i = 0; i < set.count; i++) {
+                    const angle = (i / set.count) * Math.PI * 2 + state.currentTime * 0.01 * state.rotationSpeed;
+                    const x = centerX + Math.cos(angle) * set.radius;
+                    const y = centerY + Math.sin(angle) * set.radius;
+
+                    const size = 4 + set.altitude / 50;
+                    const gradient = ctx.createRadialGradient(x, y, 0, x, y, size);
+                    gradient.addColorStop(0, set.color);
+                    gradient.addColorStop(1, '#1a1f4f');
+
+                    ctx.fillStyle = gradient;
+                    ctx.beginPath();
+                    ctx.arc(x, y, size, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    if (i % 10 === 0) {
+                        ctx.strokeStyle = set.color + '30';
+                        ctx.lineWidth = 1;
+                        ctx.beginPath();
+                        ctx.moveTo(centerX, centerY);
+                        ctx.lineTo(x, y);
+                        ctx.stroke();
+                    }
+                }
+            });
+        }
+
+        function drawCookingPlate() {
+            const angle = (state.currentTime * state.rotationSpeed * 0.5 + state.rotationAngle) * Math.PI / 180;
+            const plateRadius = state.cookingPlateDistance;
+            
+            for (let i = 0; i < 360; i += 15) {
+                const diskAngle = (i + state.currentTime * state.rotationSpeed * 2) * Math.PI / 180;
+                const x = centerX + Math.cos(angle) * plateRadius;
+                const y = centerY + Math.sin(angle) * plateRadius;
+                const diskSize = 80 * Math.abs(Math.cos(diskAngle));
+
+                ctx.save();
+                ctx.translate(x, y);
+                ctx.scale(1, 0.3); 
+                
+                const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, diskSize);
+                gradient.addColorStop(0, '#ff6600');
+                gradient.addColorStop(0.5, '#ff3300');
+                gradient.addColorStop(1, '#cc0000');
+
+                ctx.fillStyle = gradient;
+                ctx.globalAlpha = 0.6;
+                ctx.beginPath();
+                ctx.arc(0, 0, diskSize, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+
+                if (i % 45 === 0) {
+                    ctx.strokeStyle = '#ff6600';
+                    ctx.lineWidth = 2;
+                    ctx.globalAlpha = 0.4;
+                    ctx.beginPath();
+                    ctx.arc(centerX, centerY, plateRadius + Math.sin(state.currentTime * 0.1) * 20, 0, Math.PI * 2);
+                    ctx.stroke();
+                }
+            }
+        }
+
+        function detectEnemies() {
+            for (let i = state.enemies.length - 1; i >= 0; i--) {
+                const enemy = state.enemies[i];
+                if (!enemy.captured && !enemy.disposing && state.autoDetectEnabled) {
+                    const dist = Math.sqrt(Math.pow(enemy.x - centerX, 2) + Math.pow(enemy.y - centerY, 2));
+                    if (dist < 100) {
+                        enemy.captured = true;
+                        state.capturedEnemies.push(enemy);
+                        if(enemy.type === 'transender') state.transenderCount++;
+                        updateStats();
+                        setAlert('TRANSENDER CAPTURED!');
+                    }
+                }
+
+                if (enemy.disposing && enemy.disposalProgress >= 1) {
+                    state.enemies.splice(i, 1);
+                    state.disposedCount++;
+                    updateStats();
+                    setAlert('DISPOSED TO ORBIT 7628435', true);
+                }
+            }
+        }
+
+        function animate() {
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Grid
+            ctx.strokeStyle = '#111';
+            ctx.lineWidth = 1;
+            for (let i = 0; i < canvas.width; i += 50) {
+                ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, canvas.height); ctx.stroke();
+            }
+            for (let i = 0; i < canvas.height; i += 50) {
+                ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(canvas.width, i); ctx.stroke();
+            }
+
+            drawAcetoArrays();
+            drawCookingPlate();
+            drawClock();
+
+            state.enemies.forEach(enemy => {
+                enemy.update();
+                enemy.draw();
+            });
+
+            detectEnemies();
+
+            state.currentTime += 0.1 * state.rotationSpeed;
+            requestAnimationFrame(animate);
+        }
+
+        // ==========================================
+        // PART 2: ANOTS LOGIC (From HTML 3)
+        // ==========================================
+        const questions = [
+            {num: 1, q: "Who are you", code: "33nam"},
+            {num: 5, q: "What do you want", code: "33wan"},
+            {num: 29, q: "Danger?", code: "33dan"},
+            {num: 33, q: "Killers?", code: "33kil"},
+            {num: 10, q: "Blame?", code: "33blam"}
+        ];
+
+        const actions = [
+            "AWARE: Raise head, look left/right.",
+            "ARISE: Run 28s, stop, check.",
+            "ATTIRE: Sprint fastest speed."
+        ];
+
+        const intentions = [
+            "Identity concealed. Hostile intent detected.",
+            "Seeking vulnerability. Bypassing mental settings.",
+            "Target locked. Isolate protocol active."
+        ];
+
+        const threats = [
+            {text: "CRITICAL: Immediate evasion required.", class: "alert-text"},
+            {text: "HIGH: Intruder closing distance.", class: "alert-text"},
+            {text: "LOW: Intent unclear.", class: "stat-value"}
+        ];
+
+        function initANOTS() {
+            const grid = document.getElementById('questionGrid');
+            grid.innerHTML = '';
+            questions.forEach(item => {
+                const btn = document.createElement('button');
+                btn.className = 'q-btn';
+                btn.innerHTML = `<strong>${item.code}</strong>`;
+                btn.onclick = () => {
+                    document.getElementById('codeInput').value = item.code;
+                    executeInquiry();
+                };
+                grid.appendChild(btn);
+            });
+        }
+
+        function executeInquiry() {
+            const code = document.getElementById('codeInput').value.trim().toLowerCase();
+            const found = questions.find(q => q.code === code);
+            const resultBox = document.getElementById('result-box');
+            
+            if (!found && code !== "") {
+                resultBox.style.display = 'block';
+                document.getElementById('resQuestion').innerText = "Unknown Code";
+                document.getElementById('resThreat').innerText = "Recalibrating...";
+                document.getElementById('resIntention').innerText = "Code not recognized.";
+                return;
+            }
+
+            if (code === "") return;
+
+            resultBox.style.display = 'block';
+            document.getElementById('resQuestion').innerText = `Silent Inquiry: ${found.q}`;
+            
+            const randIntention = intentions[Math.floor(Math.random() * intentions.length)];
+            const randThreat = threats[Math.floor(Math.random() * threats.length)];
+            const randAction = actions[Math.floor(Math.random() * actions.length)];
+
+            document.getElementById('resIntention').innerText = randIntention;
+            document.getElementById('resThreat').innerText = randThreat.text;
+            document.getElementById('resThreat').className = randThreat.class;
+            document.getElementById('resAction').innerText = randAction;
+        }
+
+        // ==========================================
+        // UI CONTROLS & INTEGRATION
+        // ==========================================
+        function updateStats() {
+            document.getElementById('enemyCount').textContent = state.enemies.length;
+            document.getElementById('capturedCount').textContent = state.capturedEnemies.length;
+            document.getElementById('disposedCount').textContent = state.disposedCount;
+        }
+
+        function setAlert(message, success = false) {
+            const alertMsg = document.getElementById('alertMsg');
+            alertMsg.textContent = message;
+            alertMsg.className = success ? 'stat-value' : 'alert-text';
+            setTimeout(() => {
+                alertMsg.textContent = 'SYSTEM ARMED';
+                alertMsg.className = 'alert-text';
+            }, 2000);
+        }
+
+        // Event Listeners
+        document.getElementById('speedControl').addEventListener('input', (e) => {
+            state.rotationSpeed = parseFloat(e.target.value);
+            document.getElementById('speedVal').textContent = state.rotationSpeed;
+        });
+
+        document.getElementById('angleControl').addEventListener('input', (e) => {
+            state.rotationAngle = parseInt(e.target.value);
+            document.getElementById('angleVal').textContent = state.rotationAngle;
+        });
+
+        document.getElementById('distanceControl').addEventListener('input', (e) => {
+            state.cookingPlateDistance = parseInt(e.target.value);
+            document.getElementById('distanceVal').textContent = state.cookingPlateDistance;
+        });
+
+        document.getElementById('spawnEnemy').addEventListener('click', () => {
+            const angle = Math.random() * Math.PI * 2;
+            const distance = 300 + Math.random() * 200;
+            state.enemies.push(new Enemy(centerX + Math.cos(angle) * distance, centerY + Math.sin(angle) * distance, 'enemy'));
+            updateStats();
+            setAlert('ENEMY DETECTED!');
+        });
+
+        document.getElementById('spawnTransender').addEventListener('click', () => {
+            const angle = Math.random() * Math.PI * 2;
+            const distance = 300 + Math.random() * 200;
+            state.enemies.push(new Enemy(centerX + Math.cos(angle) * distance, centerY + Math.sin(angle) * distance, 'transender'));
+            updateStats();
+            setAlert('TRANSENDER DETECTED!');
+        });
+
+        document.getElementById('autoDetectBtn').addEventListener('click', (e) => {
+            state.autoDetectEnabled = !state.autoDetectEnabled;
+            e.target.textContent = `Auto-Detect: ${state.autoDetectEnabled ? 'ON' : 'OFF'}`;
+            e.target.classList.toggle('active-mode', state.autoDetectEnabled);
+        });
+
+        document.getElementById('resetBtn').addEventListener('click', () => {
+            state.enemies = [];
+            state.capturedEnemies = [];
+            state.disposedCount = 0;
+            state.transenderCount = 0;
+            updateStats();
+            setAlert('SYSTEM RESET', true);
+        });
+
+        // Mode Switching
+        const btnDefense = document.getElementById('btn-defense-mode');
+        const btnAnots = document.getElementById('btn-anots-mode');
+        const anotsPanel = document.getElementById('anots-panel');
+
+        btnDefense.addEventListener('click', () => {
+            state.mode = 'defense';
+            btnDefense.classList.add('active-mode');
+            btnAnots.classList.remove('active-mode');
+            anotsPanel.style.display = 'none';
+        });
+
+        btnAnots.addEventListener('click', () => {
+            state.mode = 'anots';
+            btnAnots.classList.add('active-mode');
+            btnDefense.classList.remove('active-mode');
+            anotsPanel.style.display = 'block';
+        });
+
+        // Developer API Exposure
+        window.create = {
+            sendtransenderstotheorbit: {
+                start: function(){ 
+                    console.log('Sending all enemies to orbit...');
+                    state.enemies.forEach(e => { e.disposing = true; e.disposalProgress = 0.9; });
+                }
+            },
+            suppressAllDetected: function(){
+                console.log('Suppressing all...');
+                state.enemies.forEach(e => { e.captured = true; });
+            }
+        };
+
+        // Initialize
+        initANOTS();
+        animate();
+
+    </script>
+</body>
+</html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ANOTS: Silent Inquiry System</title>
+<style>
+  /* Blue and white stripe system aesthetic */
+  body {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background: linear-gradient(135deg, #ffffff 0%, #e6f2ff 50%, #ffffff 100%);
+    color: #003366;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+  }
+  .stripe-header {
+    width: 100%;
+    height: 80px;
+    background: repeating-linear-gradient(
+      90deg,
+      #002244, #002244 20px,
+      #004488 20px, #004488 40px,
+      #0066cc 40px, #0066cc 60px,
+      #ffffff 60px, #ffffff 80px
+    );
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+  }
+  .stripe-header h1 {
+    background: rgba(255,255,255,0.95);
+    padding: 10px 30px;
+    border-radius: 5px;
+    color: #002244;
+    margin: 0;
+    font-weight: bold;
+    letter-spacing: 2px;
+    border: 2px solid #004488;
+  }
+  .container {
+    width: 90%;
+    max-width: 1000px;
+    margin: 20px auto;
+    background: #ffffff;
+    border: 2px solid #004488;
+    border-radius: 10px;
+    padding: 20px;
+    box-shadow: 0 0 20px rgba(0, 68, 136, 0.2);
+  }
+  .panel {
+    margin-bottom: 20px;
+    padding: 15px;
+    border-left: 5px solid #0066cc;
+    background: #f0f8ff;
+  }
+  .panel h2 {
+    margin-top: 0;
+    color: #003366;
+    border-bottom: 2px solid #0066cc;
+    padding-bottom: 5px;
+  }
+  .init-code {
+    font-family: monospace;
+    background: #002244;
+    color: #00ffcc;
+    padding: 10px;
+    border-radius: 5px;
+    word-break: break-all;
+    font-size: 1.1em;
+  }
+  .radar {
+    text-align: center;
+    font-size: 1.2em;
+    color: #004488;
+    font-weight: bold;
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse {
+    0% { opacity: 0.6; }
+    50% { opacity: 1; }
+    100% { opacity: 0.6; }
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 10px;
+    max-height: 300px;
+    overflow-y: auto;
+    padding: 10px;
+    background: #e6f2ff;
+    border: 1px solid #004488;
+    border-radius: 5px;
+  }
+  .q-btn {
+    background: #ffffff;
+    border: 1px solid #0066cc;
+    padding: 8px;
+    border-radius: 5px;
+    cursor: pointer;
+    font-size: 0.9em;
+    text-align: left;
+    transition: all 0.2s;
+  }
+  .q-btn:hover {
+    background: #0066cc;
+    color: #ffffff;
+  }
+  .q-btn.active {
+    background: #002244;
+    color: #ffffff;
+    border-color: #00ffcc;
+  }
+  .input-group {
+    display: flex;
+    gap: 10px;
+    margin-top: 15px;
+  }
+  input[type="text"] {
+    flex: 1;
+    padding: 10px;
+    border: 2px solid #004488;
+    border-radius: 5px;
+    font-family: monospace;
+    font-size: 1.1em;
+  }
+  button.execute {
+    padding: 10px 20px;
+    background: #004488;
+    color: white;
+    border: none;
+    border-radius: 5px;
+    cursor: pointer;
+    font-weight: bold;
+    font-size: 1.1em;
+    transition: background 0.3s;
+  }
+  button.execute:hover {
+    background: #002244;
+  }
+  .result-box {
+    margin-top: 20px;
+    padding: 20px;
+    background: #ffffff;
+    border: 2px dashed #0066cc;
+    border-radius: 10px;
+    display: none;
+  }
+  .result-box h3 {
+    color: #002244;
+    margin-top: 0;
+  }
+  .threat-high { color: #cc0000; font-weight: bold; }
+  .threat-med { color: #cc6600; font-weight: bold; }
+  .threat-low { color: #009900; font-weight: bold; }
+  .action-box {
+    background: #e6f2ff;
+    padding: 10px;
+    border-left: 4px solid #004488;
+    margin-top: 10px;
+  }
+  .bg-questions {
+    font-size: 0.95em;
+    line-height: 1.6;
+  }
+</style>
+</head>
+<body>
+
+<div class="stripe-header">
+  <h1>ANOTS: SILENT INQUIRY SYSTEM</h1>
+</div>
+
+<div class="container">
+  <!-- Initialization -->
+  <div class="panel">
+    <h2>System Initialization</h2>
+    <p>Execute the following command to link ANOTS to your mental framework and override mirror-imaging:</p>
+    <div class="init-code">create.addanotsyournameandsurname.startx8.initialise.now.start</div>
+  </div>
+
+  <!-- Proximity Radar -->
+  <div class="panel">
+    <h2>Advanced Awareness & Warning System</h2>
+    <div class="radar" id="radarStatus">SCANNING... Radius: 500m | Time-to-Impact: 8 Seconds</div>
+    <p style="text-align:center; margin-top:10px;">Status: <span id="threatLevel">Monitoring Environment</span></p>
+  </div>
+
+  <!-- Silent Inquiry Interface -->
+  <div class="panel">
+    <h2>Silent Questions for Killers / Intruders</h2>
+    <p>Select a question or enter the code (e.g., <code>33nam</code>) to silently intercept intentions without speaking.</p>
+    
+    <div class="grid" id="questionGrid">
+      <!-- Buttons generated by JS -->
+    </div>
+
+    <div class="input-group">
+      <input type="text" id="codeInput" placeholder="Enter Code (e.g., 33nam, 33wan, 33dan)">
+      <button class="execute" onclick="executeInquiry()">EXECUTE SILENT INQUIRY</button>
+    </div>
+  </div>
+
+  <!-- Results -->
+  <div class="result-box" id="resultBox">
+    <h3 id="resQuestion">Intercepted Intention</h3>
+    <p><strong>Code:</strong> <span id="resCode"></span></p>
+    <p><strong>Intention Reading (Brain Reader):</strong> <span id="resIntention"></span></p>
+    <p><strong>Threat Assessment:</strong> <span id="resThreat"></span></p>
+    <div class="action-box">
+      <strong>ANOTS Behavioral Escape Sequence:</strong>
+      <p id="resAction"></p>
+    </div>
+  </div>
+
+  <!-- Background Questions -->
+  <div class="panel">
+    <h2>10 Background Questions (System Core Logic)</h2>
+    <div class="bg-questions">
+      <ol>
+        <li>What causes humans to die easily?</li>
+        <li>What can be done to prevent easy deaths?</li>
+        <li>What is to blame?</li>
+        <li>Who is to blame: creator, humans, or gods?</li>
+        <li>Who is to answer calls for help?</li>
+        <li>What can be done to change the situation?</li>
+        <li>Who to answer human calls for help: God or another human?</li>
+        <li>If not humans, then who to blame?</li>
+        <li>Did the 105 adjustments contribute to human deaths?</li>
+        <li>What can be of humans that can’t be of gods?</li>
+      </ol>
+    </div>
+  </div>
+</div>
+
+<script>
+  const questions = [
+    {num: 1, q: "Who are you", code: "33nam"},
+    {num: 2, q: "What do you do", code: "33doo"},
+    {num: 3, q: "What can be of you today", code: "33tod"},
+    {num: 4, q: "What was of you yesterday", code: "33yes"},
+    {num: 5, q: "What do you want", code: "33wan"},
+    {num: 6, q: "What is of you forever", code: "33youfor"},
+    {num: 7, q: "What was of you", code: "33was"},
+    {num: 8, q: "What is likely to happen today", code: "33haptod"},
+    {num: 9, q: "What is likely to be of us today", code: "33likus"},
+    {num: 10, q: "Who is to blame", code: "33blam"},
+    {num: 11, q: "What is likely to happen to me", code: "33hapme"},
+    {num: 12, q: "What is likely to happen to you", code: "33hapyou"},
+    {num: 13, q: "What was that you looking for", code: "33look"},
+    {num: 14, q: "What is that you want", code: "33wan"},
+    {num: 15, q: "What can be of us both", code: "33bothus"},
+    {num: 16, q: "What will be of us", code: "33willus"},
+    {num: 17, q: "What is to be of your conscience", code: "33con"},
+    {num: 18, q: "What can be of you without me", code: "33youwitme"},
+    {num: 19, q: "What can be of us together", code: "33ustog"},
+    {num: 20, q: "Who to blame", code: "33blamwho"},
+    {num: 21, q: "Who to trust after all this", code: "33truwho"},
+    {num: 22, q: "Who is likely to die in your opinion", code: "33whodie"},
+    {num: 23, q: "Who to cry today", code: "33crywho"},
+    {num: 24, q: "Who to say I told you", code: "33itolyou"},
+    {num: 25, q: "Who to speak to after", code: "33speaft"},
+    {num: 26, q: "Who to run after", code: "33runaft"},
+    {num: 27, q: "Who can ask why after", code: "33whyaft"},
+    {num: 28, q: "Who can ask what if after", code: "33whaif"},
+    {num: 29, q: "Who can say I am in danger", code: "33dan"},
+    {num: 30, q: "Who can say I was there but I escaped", code: "33there"},
+    {num: 31, q: "Who are you are", code: "33who"},
+    {num: 32, q: "Who you want is it me and why", code: "33me"},
+    {num: 33, q: "What can be of killers", code: "33kil"},
+    {num: 34, q: "What was of killers", code: "33kilwas"},
+    {num: 35, q: "What is to be of killers", code: "33killbe"},
+    {num: 36, q: "What was that can’t be", code: "33wasbut"},
+    {num: 37, q: "What is but still could be", code: "33isbutstil"},
+    {num: 38, q: "What could be of killers with vengeance", code: "33ven"},
+    {num: 39, q: "What might be of killers", code: "33mig"},
+    {num: 40, q: "What should be of killers", code: "33shokil"},
+    {num: 41, q: "What could be but is not", code: "33counot"},
+    {num: 42, q: "What was but is still", code: "33wasbutis"},
+    {num: 43, q: "What must be but is not", code: "33musbutnot"},
+    {num: 44, q: "What can be but is not", code: "33canbutnot"},
+    {num: 45, q: "What must be but can’t be", code: "33mustcant"},
+    {num: 46, q: "What was but is not", code: "33wasbutnot"},
+    {num: 47, q: "What is but can be", code: "33iscanbe"},
+    {num: 48, q: "What was and could still be", code: "33wascoustibe"},
+    {num: 49, q: "If I then what", code: "33ifithewha"},
+    {num: 50, q: "What can be", code: "33wcb"},
+    {num: 51, q: "What could be", code: "33wcb2"},
+    {num: 52, q: "What can be", code: "33whacanbe"},
+    {num: 53, q: "What was is to be", code: "33whatwasis"}
+  ];
+
+  const actions = [
+    "AWARE: Raise your head, look left, middle, right. Assess surroundings.",
+    "UNSURE: Constantly raise head, check left/right frequently.",
+    "AROSE: Raise head, take first few steps of running, then stop.",
+    "ARISE: Raise head and run for 28 seconds, stop, check, and think.",
+    "ATORE: Raise head high, ask what can be done, sprint fastest to enable faster brain function.",
+    "ATTIRE: Raise head, skid front, run at fastest speed.",
+    "ATTIRE (Seq 2): Jog first, sprint, stop to ask what can be done, sprint again for good.",
+    "ATTIREST: Raise head, ask what was/is/likely to be, then sprint fast.",
+    "ATTIRESTOT: Sprint first, stop to ask what was/is/likely to be, sprint 28s, stop to hear answer, sprint away."
+  ];
+
+  const intentions = [
+    "Identity concealed. Hostile intent detected. Preparing for property acquisition or elimination.",
+    "Seeking vulnerability. Attempting to bypass mental manual settings using 'scary words'.",
+    "Calculating risk. The intruder is hesitant but mandated by syndicate protocols.",
+    "Target locked. Intent is to isolate and initiate 'easy death' protocol.",
+    "Conscience suppressed. Driven by financial maturity and retirement package protocols.",
+    "Deceptive approach detected. Attempting to trigger name change or document signing.",
+    "Vengeance or syndicate mandate active. Lethal force authorized in their mental framework.",
+    "Conflicted intent. The intruder's logic is flawed; escape route is wide open.",
+    "Surveillance mode. The intruder is mapping the confined space for 'The Depository' transfer."
+  ];
+
+  const threats = [
+    {text: "CRITICAL: Immediate evasion required. Every wall is a door.", class: "threat-high"},
+    {text: "HIGH: Intruder is closing distance. Prepare escape.", class: "threat-high"},
+    {text: "ELEVATED: Hostile parameters detected. Override freezing.", class: "threat-med"},
+    {text: "MODERATE: Intruder is probing defenses.", class: "threat-med"},
+    {text: "LOW: Intent is unclear, maintain AWARE status.", class: "threat-low"}
+  ];
+
+  // Populate Grid
+  const grid = document.getElementById('questionGrid');
+  questions.forEach(item => {
+    const btn = document.createElement('button');
+    btn.className = 'q-btn';
+    btn.innerHTML = `<strong>${item.code}</strong><br><small>${item.q}</small>`;
+    btn.onclick = () => {
+      document.getElementById('codeInput').value = item.code;
+      document.querySelectorAll('.q-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      executeInquiry();
+    };
+    grid.appendChild(btn);
+  });
+
+  function executeInquiry() {
+    const code = document.getElementById('codeInput').value.trim().toLowerCase();
+    const found = questions.find(q => q.code === code);
+    
+    const resultBox = document.getElementById('resultBox');
+    if (!found && code !== "") {
+      resultBox.style.display = 'block';
+      document.getElementById('resQuestion').innerText = "Unknown Code";
+      document.getElementById('resCode').innerText = code;
+      document.getElementById('resIntention').innerText = "Code not recognized in the 53-question matrix. Recalibrating Impedance Recorder...";
+      document.getElementById('resThreat').innerText = threats[2].text;
+      document.getElementById('resThreat').className = threats[2].class;
+      document.getElementById('resAction').innerText = actions[Math.floor(Math.random() * actions.length)];
+      return;
+    }
+    
+    if (code === "") {
+      alert("Please select a question or enter a code.");
+      return;
+    }
+
+    resultBox.style.display = 'block';
+    document.getElementById('resQuestion').innerText = `Silent Inquiry: ${found.q}`;
+    document.getElementById('resCode').innerText = found.code;
+    
+    // Simulate Brain Reader / Impedance Recorder logic
+    const randIntention = intentions[Math.floor(Math.random() * intentions.length)];
+    const randThreat = threats[Math.floor(Math.random() * threats.length)];
+    const randAction = actions[Math.floor(Math.random() * actions.length)];
+
+    document.getElementById('resIntention').innerText = randIntention;
+    document.getElementById('resThreat').innerText = randThreat.text;
+    document.getElementById('resThreat').className = randThreat.class;
+    document.getElementById('resAction').innerText = randAction;
+    
+    // Update Radar
+    document.getElementById('radarStatus').innerText = `ALERT: Intercepted ${found.code} | Time-to-Impact: < 8 Seconds`;
+    document.getElementById('threatLevel').innerText = "Threat Detected - Executing Escape Logic";
+  }
+
+  // Simulate background radar scanning
+  setInterval(() => {
+    const radar = document.getElementById('radarStatus');
+    if(document.getElementById('resultBox').style.display !== 'block') {
+      const dist = Math.floor(Math.random() * 400) + 100;
+      radar.innerText = `SCANNING... Radius: ${dist}m | Time-to-Impact: ${Math.floor(Math.random() * 8) + 1} Seconds`;
+    }
+  }, 3000);
+</script>
+
+</body>
+</html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ANOTS: Silent Inquiry System</title>
+<style>
+  /* Blue and white stripe system aesthetic */
+  body {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background: linear-gradient(135deg, #ffffff 0%, #e6f2ff 50%, #ffffff 100%);
+    color: #003366;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+  }
+  .stripe-header {
+    width: 100%;
+    height: 80px;
+    background: repeating-linear-gradient(
+      90deg,
+      #002244, #002244 20px,
+      #004488 20px, #004488 40px,
+      #0066cc 40px, #0066cc 60px,
+      #ffffff 60px, #ffffff 80px
+    );
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+  }
+  .stripe-header h1 {
+    background: rgba(255,255,255,0.95);
+    padding: 10px 30px;
+    border-radius: 5px;
+    color: #002244;
+    margin: 0;
+    font-weight: bold;
+    letter-spacing: 2px;
+    border: 2px solid #004488;
+  }
+  .container {
+    width: 90%;
+    max-width: 1000px;
+    margin: 20px auto;
+    background: #ffffff;
+    border: 2px solid #004488;
+    border-radius: 10px;
+    padding: 20px;
+    box-shadow: 0 0 20px rgba(0, 68, 136, 0.2);
+  }
+  .panel {
+    margin-bottom: 20px;
+    padding: 15px;
+    border-left: 5px solid #0066cc;
+    background: #f0f8ff;
+  }
+  .panel h2 {
+    margin-top: 0;
+    color: #003366;
+    border-bottom: 2px solid #0066cc;
+    padding-bottom: 5px;
+  }
+  /* Specific styling for the AGT Comment/Restriction */
+  .agt-notice {
+    margin-bottom: 20px;
+    padding: 15px;
+    border: 2px dashed #004488;
+    background: #e6f2ff;
+    text-align: center;
+    border-radius: 8px;
+  }
+  .agt-notice h3 {
+    margin: 0 0 10px 0;
+    color: #002244;
+    font-size: 1.2em;
+    letter-spacing: 1px;
+  }
+  .agt-notice p {
+    margin: 0;
+    font-weight: bold;
+    color: #003366;
+    font-size: 1.1em;
+  }
+  .init-code {
+    font-family: monospace;
+    background: #002244;
+    color: #00ffcc;
+    padding: 10px;
+    border-radius: 5px;
+    word-break: break-all;
+    font-size: 1.1em;
+  }
+  .radar {
+    text-align: center;
+    font-size: 1.2em;
+    color: #004488;
+    font-weight: bold;
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse {
+    0% { opacity: 0.6; }
+    50% { opacity: 1; }
+    100% { opacity: 0.6; }
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 10px;
+    max-height: 300px;
+    overflow-y: auto;
+    padding: 10px;
+    background: #e6f2ff;
+    border: 1px solid #004488;
+    border-radius: 5px;
+  }
+  .q-btn {
+    background: #ffffff;
+    border: 1px solid #0066cc;
+    padding: 8px;
+    border-radius: 5px;
+    cursor: pointer;
+    font-size: 0.9em;
+    text-align: left;
+    transition: all 0.2s;
+  }
+  .q-btn:hover {
+    background: #0066cc;
+    color: #ffffff;
+  }
+  .q-btn.active {
+    background: #002244;
+    color: #ffffff;
+    border-color: #00ffcc;
+  }
+  .input-group {
+    display: flex;
+    gap: 10px;
+    margin-top: 15px;
+  }
+  input[type="text"] {
+    flex: 1;
+    padding: 10px;
+    border: 2px solid #004488;
+    border-radius: 5px;
+    font-family: monospace;
+    font-size: 1.1em;
+  }
+  button.execute {
+    padding: 10px 20px;
+    background: #004488;
+    color: white;
+    border: none;
+    border-radius: 5px;
+    cursor: pointer;
+    font-weight: bold;
+    font-size: 1.1em;
+    transition: background 0.3s;
+  }
+  button.execute:hover {
+    background: #002244;
+  }
+  .result-box {
+    margin-top: 20px;
+    padding: 20px;
+    background: #ffffff;
+    border: 2px dashed #0066cc;
+    border-radius: 10px;
+    display: none;
+  }
+  .result-box h3 {
+    color: #002244;
+    margin-top: 0;
+  }
+  .threat-high { color: #cc0000; font-weight: bold; }
+  .threat-med { color: #cc6600; font-weight: bold; }
+  .threat-low { color: #009900; font-weight: bold; }
+  .action-box {
+    background: #e6f2ff;
+    padding: 10px;
+    border-left: 4px solid #004488;
+    margin-top: 10px;
+  }
+  .bg-questions {
+    font-size: 0.95em;
+    line-height: 1.6;
+  }
+</style>
+</head>
+<body>
+
+<div class="stripe-header">
+  <h1>ANOTS: SILENT INQUIRY SYSTEM</h1>
+</div>
+
+<div class="container">
+  
+  <!-- AGT Restriction Comment -->
+  <div class="agt-notice">
+    <h3>SYSTEM COMMENT / RESTRICTION</h3>
+    <p>NOT FOR PEOPLE WITH THE AGT</p>
+  </div>
+
+  <!-- Initialization -->
+  <div class="panel">
+    <h2>System Initialization</h2>
+    <p>Execute the following command to link ANOTS to your mental framework and override mirror-imaging:</p>
+    <div class="init-code">create.addanotsyournameandsurname.startx8.initialise.now.start</div>
+  </div>
+
+  <!-- Proximity Radar -->
+  <div class="panel">
+    <h2>Advanced Awareness & Warning System</h2>
+    <div class="radar" id="radarStatus">SCANNING... Radius: 500m | Time-to-Impact: 8 Seconds</div>
+    <p style="text-align:center; margin-top:10px;">Status: <span id="threatLevel">Monitoring Environment</span></p>
+  </div>
+
+  <!-- Silent Inquiry Interface -->
+  <div class="panel">
+    <h2>Silent Questions for Killers / Intruders</h2>
+    <p>Select a question or enter the code (e.g., <code>33nam</code>) to silently intercept intentions without speaking.</p>
+    
+    <div class="grid" id="questionGrid">
+      <!-- Buttons generated by JS -->
+    </div>
+
+    <div class="input-group">
+      <input type="text" id="codeInput" placeholder="Enter Code (e.g., 33nam, 33wan, 33dan) then hellgate.start binaryreverse ajuvtthegate.start ">
+      <button class="execute" onclick="executeInquiry()">EXECUTE SILENT INQUIRY</button>
+    </div>
+  </div>
+
+  <!-- Results -->
+  <div class="result-box" id="resultBox">
+    <h3 id="resQuestion">Intercepted Intention</h3>
+    <p><strong>Code:</strong> <span id="resCode"></span></p>
+    <p><strong>Intention Reading (Brain Reader):</strong> <span id="resIntention"></span></p>
+    <p><strong>Threat Assessment:</strong> <span id="resThreat"></span></p>
+    <div class="action-box">
+      <strong>ANOTS Behavioral Escape Sequence:</strong>
+      <p id="resAction"></p>
+    </div>
+  </div>
+
+  <!-- Background Questions -->
+  <div class="panel">
+    <h2>10 Background Questions (System Core Logic)</h2>
+    <div class="bg-questions">
+      <ol>
+        <li>What causes humans to die easily?</li>
+        <li>What can be done to prevent easy deaths?</li>
+        <li>What is to blame?</li>
+        <li>Who is to blame: creator, humans, or gods?</li>
+        <li>Who is to answer calls for help?</li>
+        <li>What can be done to change the situation?</li>
+        <li>Who to answer human calls for help: God or another human?</li>
+        <li>If not humans, then who to blame?</li>
+        <li>Did the 105 adjustments contribute to human deaths?</li>
+        <li>What can be of humans that can’t be of gods?</li>
+      </ol>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  const questions = [
+    {num: 1, q: "Who are you", code: "33nam"},
+    {num: 2, q: "What do you do", code: "33doo"},
+    {num: 3, q: "What can be of you today", code: "33tod"},
+    {num: 4, q: "What was of you yesterday", code: "33yes"},
+    {num: 5, q: "What do you want", code: "33wan"},
+    {num: 6, q: "What is of you forever", code: "33youfor"},
+    {num: 7, q: "What was of you", code: "33was"},
+    {num: 8, q: "What is likely to happen today", code: "33haptod"},
+    {num: 9, q: "What is likely to be of us today", code: "33likus"},
+    {num: 10, q: "Who is to blame", code: "33blam"},
+    {num: 11, q: "What is likely to happen to me", code: "33hapme"},
+    {num: 12, q: "What is likely to happen to you", code: "33hapyou"},
+    {num: 13, q: "What was that you looking for", code: "33look"},
+    {num: 14, q: "What is that you want", code: "33wan"},
+    {num: 15, q: "What can be of us both", code: "33bothus"},
+    {num: 16, q: "What will be of us", code: "33willus"},
+    {num: 17, q: "What is to be of your conscience", code: "33con"},
+    {num: 18, q: "What can be of you without me", code: "33youwitme"},
+    {num: 19, q: "What can be of us together", code: "33ustog"},
+    {num: 20, q: "Who to blame", code: "33blamwho"},
+    {num: 21, q: "Who to trust after all this", code: "33truwho"},
+    {num: 22, q: "Who is likely to die in your opinion", code: "33whodie"},
+    {num: 23, q: "Who to cry today", code: "33crywho"},
+    {num: 24, q: "Who to say I told you", code: "33itolyou"},
+    {num: 25, q: "Who to speak to after", code: "33speaft"},
+    {num: 26, q: "Who to run after", code: "33runaft"},
+    {num: 27, q: "Who can ask why after", code: "33whyaft"},
+    {num: 28, q: "Who can ask what if after", code: "33whaif"},
+    {num: 29, q: "Who can say I am in danger", code: "33dan"},
+    {num: 30, q: "Who can say I was there but I escaped", code: "33there"},
+    {num: 31, q: "Who are you are", code: "33who"},
+    {num: 32, q: "Who you want is it me and why", code: "33me"},
+    {num: 33, q: "What can be of killers", code: "33kil"},
+    {num: 34, q: "What was of killers", code: "33kilwas"},
+    {num: 35, q: "What is to be of killers", code: "33killbe"},
+    {num: 36, q: "What was that can’t be", code: "33wasbut"},
+    {num: 37, q: "What is but still could be", code: "33isbutstil"},
+    {num: 38, q: "What could be of killers with vengeance", code: "33ven"},
+    {num: 39, q: "What might be of killers", code: "33mig"},
+    {num: 40, q: "What should be of killers", code: "33shokil"},
+    {num: 41, q: "What could be but is not", code: "33counot"},
+    {num: 42, q: "What was but is still", code: "33wasbutis"},
+    {num: 43, q: "What must be but is not", code: "33musbutnot"},
+    {num: 44, q: "What can be but is not", code: "33canbutnot"},
+    {num: 45, q: "What must be but can’t be", code: "33mustcant"},
+    {num: 46, q: "What was but is not", code: "33wasbutnot"},
+    {num: 47, q: "What is but can be", code: "33iscanbe"},
+    {num: 48, q: "What was and could still be", code: "33wascoustibe"},
+    {num: 49, q: "If I then what", code: "33ifithewha"},
+    {num: 50, q: "What can be", code: "33wcb"},
+    {num: 51, q: "What could be", code: "33wcb2"},
+    {num: 52, q: "What can be", code: "33whacanbe"},
+    {num: 53, q: "What was is to be", code: "33whatwasis"}
+  ];
+
+  const actions = [
+    "AWARE: Raise your head, look left, middle, right. Assess surroundings.",
+    "UNSURE: Constantly raise head, check left/right frequently.",
+    "AROSE: Raise head, take first few steps of running, then stop.",
+    "ARISE: Raise head and run for 28 seconds, stop, check, and think.",
+    "ATORE: Raise head high, ask what can be done, sprint fastest to enable faster brain function.",
+    "ATTIRE: Raise head, skid front, run at fastest speed.",
+    "ATTIRE (Seq 2): Jog first, sprint, stop to ask what can be done, sprint again for good.",
+    "ATTIREST: Raise head, ask what was/is/likely to be, then sprint fast.",
+    "ATTIRESTOT: Sprint first, stop to ask what was/is/likely to be, sprint 28s, stop to hear answer, sprint away."
+  ];
+
+  const intentions = [
+    "Identity concealed. Hostile intent detected. Preparing for property acquisition or elimination.",
+    "Seeking vulnerability. Attempting to bypass mental manual settings using 'scary words'.",
+    "Calculating risk. The intruder is hesitant but mandated by syndicate protocols.",
+    "Target locked. Intent is to isolate and initiate 'easy death' protocol.",
+    "Conscience suppressed. Driven by financial maturity and retirement package protocols.",
+    "Deceptive approach detected. Attempting to trigger name change or document signing.",
+    "Vengeance or syndicate mandate active. Lethal force authorized in their mental framework.",
+    "Conflicted intent. The intruder's logic is flawed; escape route is wide open.",
+    "Surveillance mode. The intruder is mapping the confined space for 'The Depository' transfer."
+  ];
+
+  const threats = [
+    {text: "CRITICAL: Immediate evasion required. Every wall is a door.", class: "threat-high"},
+    {text: "HIGH: Intruder is closing distance. Prepare escape.", class: "threat-high"},
+    {text: "ELEVATED: Hostile parameters detected. Override freezing.", class: "threat-med"},
+    {text: "MODERATE: Intruder is probing defenses.", class: "threat-med"},
+    {text: "LOW: Intent is unclear, maintain AWARE status.", class: "threat-low"}
+  ];
+
+  // Populate Grid
+  const grid = document.getElementById('questionGrid');
+  questions.forEach(item => {
+    const btn = document.createElement('button');
+    btn.className = 'q-btn';
+    btn.innerHTML = `<strong>${item.code}</strong><br><small>${item.q}</small>`;
+    btn.onclick = () => {
+      document.getElementById('codeInput').value = item.code;
+      document.querySelectorAll('.q-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      executeInquiry();
+    };
+    grid.appendChild(btn);
+  });
+
+  function executeInquiry() {
+    const code = document.getElementById('codeInput').value.trim().toLowerCase();
+    const found = questions.find(q => q.code === code);
+    
+    const resultBox = document.getElementById('resultBox');
+    if (!found && code !== "") {
+      resultBox.style.display = 'block';
+      document.getElementById('resQuestion').innerText = "Unknown Code";
+      document.getElementById('resCode').innerText = code;
+      document.getElementById('resIntention').innerText = "Code not recognized in the 53-question matrix. Recalibrating Impedance Recorder...";
+      document.getElementById('resThreat').innerText = threats[2].text;
+      document.getElementById('resThreat').className = threats[2].class;
+      document.getElementById('resAction').innerText = actions[Math.floor(Math.random() * actions.length)];
+      return;
+    }
+    
+    if (code === "") {
+      alert("Please select a question or enter a code.");
+      return;
+    }
+
+    resultBox.style.display = 'block';
+    document.getElementById('resQuestion').innerText = `Silent Inquiry: ${found.q}`;
+    document.getElementById('resCode').innerText = found.code;
+    
+    // Simulate Brain Reader / Impedance Recorder logic
+    const randIntention = intentions[Math.floor(Math.random() * intentions.length)];
+    const randThreat = threats[Math.floor(Math.random() * threats.length)];
+    const randAction = actions[Math.floor(Math.random() * actions.length)];
+
+    document.getElementById('resIntention').innerText = randIntention;
+    document.getElementById('resThreat').innerText = randThreat.text;
+    document.getElementById('resThreat').className = randThreat.class;
+    document.getElementById('resAction').innerText = randAction;
+    
+    // Update Radar
+    document.getElementById('radarStatus').innerText = `ALERT: Intercepted ${found.code} | Time-to-Impact: < 8 Seconds`;
+    document.getElementById('threatLevel').innerText = "Threat Detected - Executing Escape Logic";
+  }
+
+  // Simulate background radar scanning
+  setInterval(() => {
+    const radar = document.getElementById('radarStatus');
+    if(document.getElementById('resultBox').style.display !== 'block') {
+      const dist = Math.floor(Math.random() * 400) + 100;
+      radar.innerText = `SCANNING... Radius: ${dist}m | Time-to-Impact: ${Math.floor(Math.random() * 8) + 1} Seconds`;
+    }
+  }, 3000);
+</script>
+
+</body>
+</html>
